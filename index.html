@@ -125,11 +125,17 @@
   .hist-head button{background:none;border:0;padding:0;font-family:var(--sans);font-size:12px;color:var(--ink-3);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
   .hist-head button:hover{color:var(--ink-2)}
   .hist-cap{font-size:12px;color:var(--ink-3);margin:0 0 12px;line-height:1.7}
-  .hrow{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--ink-2);padding:7px 0;border-bottom:1px solid rgba(211,216,217,.7);font-variant-numeric:tabular-nums}
+  .hrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(211,216,217,.7);font-variant-numeric:tabular-nums}
   .hrow:last-child{border-bottom:0}
-  .hrow .when{color:var(--ink-3);font-size:12px}
-  .hrow.now{color:var(--ink)}
-  .hrow.now .when{color:var(--ink-2)}
+  .row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .row-name{background:none;border:0;padding:0;text-align:left;font-family:var(--sans);font-size:13px;color:var(--ink);cursor:pointer;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row-name.unnamed{color:var(--ink-3)}
+  .row-name:hover{color:var(--accent)}
+  .row-meta{font-size:12px;color:var(--ink-3)}
+  .row-del{background:none;border:0;padding:4px 6px;font-family:var(--sans);font-size:12px;color:var(--ink-3);cursor:pointer;flex:none}
+  .row-del:hover{color:var(--ink-2)}
+  .row-input{font-family:var(--sans);font-size:13px;width:100%;background:#fff;border:1px solid var(--rule);padding:5px 8px;color:var(--ink);border-radius:0}
+  .hrow.now .row-name{color:var(--ink)}
   .more{border-top:1px solid var(--rule);margin:30px 0 0;padding-top:20px;font-size:13px;line-height:1.85;color:var(--ink-3)}
   .more a{color:var(--ink-2);text-decoration:none;border-bottom:1px solid rgba(44,78,82,.35)}
   .more a:hover{color:var(--accent);border-bottom-color:var(--accent)}
@@ -397,17 +403,35 @@
   function bandName(b){ return b === "low" ? "偏低" : (b === "high" ? "偏高" : "中间"); }
 
   /* ---- 本机记录：只存在 localStorage，不上传 ---- */
-  var HKEY = "air24.history.v1", HMAX = 20;
+  var HKEY = "air24.history.v1", HMAX = 20, NAMEMAX = 20;
 
   function histLoad(){
-    try { return JSON.parse(localStorage.getItem(HKEY) || "[]") || []; } catch (e) { return []; }
+    var a;
+    try { a = JSON.parse(localStorage.getItem(HKEY) || "[]") || []; } catch (e) { a = []; }
+    if (!Array.isArray(a)) a = [];
+    return a.map(function(r){
+      return { t: r.t || Date.now(), a: +r.a || 0, x: +r.x || 0, n: typeof r.n === "string" ? r.n : "" };
+    });
+  }
+  function histSave(a){
+    try { localStorage.setItem(HKEY, JSON.stringify(a.slice(0, HMAX))); } catch (e) {}
   }
   function histPush(avo, anx){
     var a = histLoad();
-    a.unshift({ t: Date.now(), a: Math.round(avo * 10) / 10, x: Math.round(anx * 10) / 10 });
-    a = a.slice(0, HMAX);
-    try { localStorage.setItem(HKEY, JSON.stringify(a)); } catch (e) {}
+    a.unshift({ t: Date.now(), a: Math.round(avo * 10) / 10, x: Math.round(anx * 10) / 10, n: "" });
+    histSave(a);
     return a;
+  }
+  function histRemove(i){
+    var a = histLoad();
+    a.splice(i, 1);
+    histSave(a);
+  }
+  function histRename(i, name){
+    var a = histLoad();
+    if (i < 0 || i >= a.length) return;
+    a[i].n = name.slice(0, NAMEMAX);
+    histSave(a);
   }
   /* 把正文里的数字与拉丁词包成 .lat，和汉字对齐；重复调用安全 */
   var SKIP_SEL = ".top,.rnum,.qhead,.lat,button,a,script,style,textarea,input,select";
@@ -438,6 +462,7 @@
     });
   }
 
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
   function pad(n){ return n < 10 ? "0" + n : "" + n; }
   function fmtWhen(ts){
     var d = new Date(ts);
@@ -455,9 +480,16 @@
     wrapLat($("histCap"));
     var rows = "";
     a.forEach(function(r, i){
-      rows += '<div class="hrow' + (fresh && i === 0 ? " now" : "") + '">'
-            + '<span class="when">' + fmtWhen(r.t) + (fresh && i === 0 ? "　本次" : "") + '</span>'
-            + '<span>回避 ' + r.a.toFixed(1) + '　焦虑 ' + r.x.toFixed(1) + '</span></div>';
+      var isNow = fresh && i === 0;
+      var label = r.n || fmtWhen(r.t) + (isNow ? "　本次" : "");
+      var nameCls = r.n ? "row-name" : "row-name unnamed";
+      rows += '<div class="hrow' + (isNow ? " now" : "") + '">'
+            + '<div class="row-main">'
+            + '<button type="button" class="' + nameCls + '" data-i="' + i + '">' + esc(label) + '</button>'
+            + '<span class="row-meta">回避 ' + r.a.toFixed(1) + '　焦虑 ' + r.x.toFixed(1) + '</span>'
+            + '</div>'
+            + '<button type="button" class="row-del" data-i="' + i + '" aria-label="删除这条记录">删除</button>'
+            + '</div>';
     });
     $("histRows").innerHTML = rows;
     wrapLat($("histRows"));
@@ -516,6 +548,44 @@
   $("clearHist").addEventListener("click", function(){
     try { localStorage.removeItem(HKEY); } catch (e) {}
     histRender(false);
+  });
+
+  /* 记录：单条删除 + 改名（事件委托） */
+  function startRename(btn){
+    var i = +btn.getAttribute("data-i");
+    var a = histLoad();
+    if (i < 0 || i >= a.length) return;
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "row-input";
+    input.maxLength = NAMEMAX;
+    input.value = a[i].n;
+    input.placeholder = "给这次测个名字";
+    btn.replaceWith(input);
+    input.focus();
+    input.select();
+    var done = false;
+    function commit(){
+      if (done) return; done = true;
+      histRename(i, input.value.trim());
+      histRender(false);
+    }
+    function cancel(){
+      if (done) return; done = true;
+      histRender(false);
+    }
+    input.addEventListener("keydown", function(e){
+      if (e.key === "Enter") commit();
+      else if (e.key === "Escape") cancel();
+    });
+    input.addEventListener("blur", commit);
+  }
+
+  $("histRows").addEventListener("click", function(e){
+    var del = e.target.closest(".row-del");
+    if (del) { histRemove(+del.getAttribute("data-i")); histRender(false); return; }
+    var name = e.target.closest(".row-name");
+    if (name) startRename(name);
   });
 
   wrapLat($("intro")); wrapLat($("result")); wrapLat($("quiz"));
