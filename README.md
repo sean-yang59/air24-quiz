@@ -8,7 +8,6 @@
 |---|---|
 | `index.html` | 全部内容，单文件，双击即可在浏览器打开 |
 | `screenshots/` | 三张实机截图，可直接做 AI Works 项目配图 |
-| `air24-tool.zip` | 上传用的工程包（根目录是 index.html） |
 
 ## 上手前要改的一处
 
